@@ -98,3 +98,38 @@ func skillTool() openai.ChatCompletionToolUnionParam {
 		},
 	}
 }
+
+func lspTool() openai.ChatCompletionToolUnionParam {
+	return openai.ChatCompletionToolUnionParam{
+		OfFunction: &openai.ChatCompletionFunctionToolParam{
+			Function: shared.FunctionDefinitionParam{
+				Name:        "LSP",
+				Description: openai.String("Returns the file, line, and character where a symbol is defined."),
+				Parameters: shared.FunctionParameters{
+					"type":     "object",
+					"required": []string{"operation", "filePath", "line", "character"},
+					"properties": map[string]interface{}{
+						"operation": map[string]interface{}{
+							"type": "string",
+							"enum": []string{"goToDefinition"},
+						},
+						"filePath": map[string]interface{}{
+							"type":        "string",
+							"description": "Absolute path, or a path relative to the agent's current working directory.",
+						},
+						"line": map[string]interface{}{
+							"type":        "integer",
+							"minimum":     1,
+							"description": "1-based line number of the symbol.",
+						},
+						"character": map[string]interface{}{
+							"type":        "integer",
+							"minimum":     1,
+							"description": "1-based character offset in UTF-16 code units (same as character count for ASCII).",
+						},
+					},
+				},
+			},
+		},
+	}
+}

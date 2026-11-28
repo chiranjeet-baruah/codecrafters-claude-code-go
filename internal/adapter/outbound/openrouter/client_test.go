@@ -68,7 +68,7 @@ func TestNewClientAndComplete(t *testing.T) {
 			defer server.Close()
 			t.Setenv("OPENROUTER_API_KEY", "test-key")
 			t.Setenv("OPENROUTER_BASE_URL", server.URL)
-			response, err := NewFromEnv().Complete(context.Background(), []domain.Message{{Role: "user", Content: "hello"}})
+			response, err := NewFromEnv(false).Complete(context.Background(), []domain.Message{{Role: "user", Content: "hello"}})
 			if tt.wantError != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantError) {
 					t.Fatalf("error = %v, want containing %q", err, tt.wantError)
@@ -103,7 +103,7 @@ func TestNewClientConfiguration(t *testing.T) {
 					}
 				}()
 			}
-			if client := NewFromEnv(); client == nil {
+			if client := NewFromEnv(false); client == nil {
 				t.Fatal("newClient returned nil")
 			}
 		})

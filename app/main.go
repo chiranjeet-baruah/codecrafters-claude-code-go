@@ -19,7 +19,15 @@ func main() {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
-	var agent inbound.Agent = application.NewAgent(openrouter.NewFromEnv(), local.ToolRunner{}, local.SkillStore{}, skills)
+	lspClient, err := local.LSPClientFromEnvironment()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error initializing LSP client: %v\n", err)
+		os.Exit(1)
+	}
+	if lspClient != nil {
+		fmt.Fprintln(os.Stderr, "LSP client connected")
+	}
+	var agent inbound.Agent = application.NewAgent(openrouter.NewFromEnv(lspClient != nil), local.ToolRunner{LSP: lspClient}, local.SkillStore{}, skills)
 	session, err := agent.Start(context.Background(), prompt)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)

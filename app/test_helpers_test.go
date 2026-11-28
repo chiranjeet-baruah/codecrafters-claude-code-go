@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -12,6 +14,13 @@ type testMessage struct {
 }
 
 const skillInstruction = "\n\nIf a skill matches the user's request, call the Skill tool with its name and follow the instructions it returns."
+
+func testCLIEnvironment(modelURL string) []string {
+	environment := slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		return strings.HasPrefix(entry, "CODECRAFTERS_LSP_URL=")
+	})
+	return append(environment, "OPENROUTER_API_KEY=test-key", "OPENROUTER_BASE_URL="+modelURL)
+}
 
 func writeTestSkill(t *testing.T, root, name, description, body string) {
 	t.Helper()

@@ -7,9 +7,11 @@ import (
 	"os/exec"
 )
 
-type ToolRunner struct{}
+type ToolRunner struct {
+	LSP *LSPClient
+}
 
-func (ToolRunner) Execute(name, arguments string) string {
+func (runner ToolRunner) Execute(name, arguments string) string {
 	switch name {
 	case "Read":
 		return readFile(arguments)
@@ -17,9 +19,12 @@ func (ToolRunner) Execute(name, arguments string) string {
 		return writeFile(arguments)
 	case "Bash":
 		return executeBashCommand(arguments)
-	default:
-		return fmt.Sprintf("error: unknown tool %q", name)
+	case "LSP":
+		if runner.LSP != nil {
+			return "LSP is not implemented yet"
+		}
 	}
+	return fmt.Sprintf("error: unknown tool %q", name)
 }
 
 func readFile(rawArgs string) string {

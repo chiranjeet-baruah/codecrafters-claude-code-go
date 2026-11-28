@@ -230,7 +230,7 @@ func TestCLI(t *testing.T) {
 			defer server.Close()
 			command := exec.Command(binary, "-p", tt.prompt)
 			command.Dir = root
-			command.Env = append(os.Environ(), "OPENROUTER_API_KEY=test-key", "OPENROUTER_BASE_URL="+server.URL)
+			command.Env = testCLIEnvironment(server.URL)
 			output, err := command.CombinedOutput()
 			if (err != nil) != tt.wantError || !strings.Contains(string(output), tt.wantOutput) {
 				t.Fatalf("CLI output = %q, error = %v; want output containing %q and error %v", output, err, tt.wantOutput, tt.wantError)

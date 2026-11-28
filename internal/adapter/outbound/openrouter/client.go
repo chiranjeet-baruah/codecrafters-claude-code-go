@@ -11,10 +11,11 @@ import (
 )
 
 type Client struct {
-	sdk *openai.Client
+	sdk   *openai.Client
+	tools []openai.ChatCompletionToolUnionParam
 }
 
-func NewFromEnv() *Client {
+func NewFromEnv(lspEnabled bool) *Client {
 	apiKey := os.Getenv("OPENROUTER_API_KEY")
 	if apiKey == "" {
 		panic("Env variable OPENROUTER_API_KEY not found")
@@ -24,7 +25,11 @@ func NewFromEnv() *Client {
 		baseURL = "https://openrouter.ai/api/v1"
 	}
 	client := openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseURL))
-	return &Client{sdk: &client}
+	tools := []openai.ChatCompletionToolUnionParam{readFileTool(), writeFileTool(), bashTool(), skillTool()}
+	if lspEnabled {
+		tools = append(tools, lspTool())
+	}
+	return &Client{sdk: &client, tools: tools}
 }
 
 func (c *Client) Complete(ctx context.Context, messages []domain.Message) (domain.Message, error) {
@@ -35,7 +40,7 @@ func (c *Client) Complete(ctx context.Context, messages []domain.Message) (domai
 	resp, err := c.sdk.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
 		Model:    "anthropic/claude-haiku-4.5",
 		Messages: params,
-		Tools:    []openai.ChatCompletionToolUnionParam{readFileTool(), writeFileTool(), bashTool(), skillTool()},
+		Tools:    c.tools,
 	})
 	if err != nil {
 		return domain.Message{}, err

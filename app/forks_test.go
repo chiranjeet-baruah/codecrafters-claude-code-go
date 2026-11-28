@@ -189,7 +189,7 @@ func TestForkCLI(t *testing.T) {
 			defer server.Close()
 			command := exec.Command(binary, "-p", tt.prompt)
 			command.Dir = root
-			command.Env = append(os.Environ(), "OPENROUTER_API_KEY=test-key", "OPENROUTER_BASE_URL="+server.URL)
+			command.Env = testCLIEnvironment(server.URL)
 			var stdout, stderr bytes.Buffer
 			command.Stdout, command.Stderr = &stdout, &stderr
 			err = command.Run()

@@ -8,7 +8,7 @@ A command-line coding agent built for the [CodeCrafters challenge](https://codec
 
 - **Built with:** Go 1.25 and [`openai-go/v3`](https://github.com/openai/openai-go).
 - **Model:** `anthropic/claude-haiku-4.5` (currently fixed in the code).
-- **Tools:** Read files, write files, run Bash commands, and load local skills.
+- **Tools:** Read files, write files, run Bash commands, load local skills, and expose `LSP` when a transport is configured.
 - **Agent loop:** Keeps calling the model while it requests tools; exits when the model returns a response without tool calls.
 
 ## Getting started
@@ -25,7 +25,7 @@ A command-line coding agent built for the [CodeCrafters challenge](https://codec
 
 ## Usage
 
-The agent exposes four tools to the model:
+The agent exposes these tools to the model:
 
 | Tool | Action |
 | --- | --- |
@@ -33,6 +33,9 @@ The agent exposes four tools to the model:
 | `Write` | Write content to a file. |
 | `Bash` | Run a Bash command. |
 | `Skill` | Load instructions from a local skill. |
+| `LSP` | Return a placeholder for a definition lookup when connected to the CodeCrafters LSP transport. |
+
+When `CODECRAFTERS_LSP_URL` is set, the agent fetches the transport configuration at startup. It then advertises `LSP` with `goToDefinition` and returns `LSP is not implemented yet` when called.
 
 ### Local skills
 
