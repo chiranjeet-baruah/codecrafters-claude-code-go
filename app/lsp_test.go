@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -16,6 +19,8 @@ import (
 func TestCLILSP(t *testing.T) {
 	binary := buildTestCLI(t)
 	const args = `{"operation":"goToDefinition","filePath":"checkout.py","line":5,"character":12}`
+	const checkout = "from pricing import total as invoice_total\n\n\ndef checkout(items):\n    return invoice_total(items)\n"
+	const pricing = "def total(items):\n    return sum(items)\n"
 	const wantSchema = `{
 		"type":"function",
 		"function":{
@@ -47,7 +52,7 @@ func TestCLILSP(t *testing.T) {
 		wantConfig, wantModel  int32
 		wantStdout, wantStderr string
 	}{
-		{"connected", http.StatusOK, `{"extensionToLanguage":{".py":"python"}}`, true, 1, 2, "done", "LSP client connected"},
+		{"connected", http.StatusOK, `{"extensionToLanguage":{".py":"python"}}`, true, 1, 3, "Checkout calls pricing.total.", "LSP client connected"},
 		{"unconfigured", 0, "", false, 0, 1, "done", ""},
 		{"configuration rejected", http.StatusBadRequest, "configuration rejected", false, 1, 0, "", "error initializing LSP client: LSP transport: configuration rejected"},
 		{"missing language map", http.StatusOK, `{}`, false, 1, 0, "", invalidConfiguration},
@@ -55,22 +60,74 @@ func TestCLILSP(t *testing.T) {
 		{"empty language map", http.StatusOK, `{"extensionToLanguage":{}}`, false, 1, 0, "", invalidConfiguration},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			var configCalls, modelCalls atomic.Int32
+			dir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkoutPath := filepath.Join(dir, "checkout.py")
+			pricingPath := filepath.Join(dir, "pricing.py")
+			if tt.wantConnected {
+				for path, content := range map[string]string{checkoutPath: checkout, pricingPath: pricing} {
+					if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			checkoutURI := (&url.URL{Scheme: "file", Path: checkoutPath}).String()
+			pricingURI := (&url.URL{Scheme: "file", Path: pricingPath}).String()
+			var configCalls, lookupCalls, modelCalls atomic.Int32
 			transport := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != http.MethodPost || r.URL.Path != "/configuration" {
+				if r.Method != http.MethodPost {
 					t.Errorf("unexpected transport request %s %s", r.Method, r.URL.Path)
-					http.NotFound(w, r)
-					return
 				}
 				var payload map[string]any
-				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload == nil || len(payload) != 0 {
-					t.Errorf("configuration payload = %v, error = %v, want {}", payload, err)
+				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload == nil {
+					t.Errorf("decode transport request: %v, payload = %v", err, payload)
+					http.Error(w, "invalid request", http.StatusBadRequest)
+					return
 				}
-				configCalls.Add(1)
-				if tt.configurationStatus == http.StatusOK {
-					fmt.Fprint(w, tt.configurationBody)
-				} else {
-					http.Error(w, tt.configurationBody, http.StatusBadRequest)
+				switch r.URL.Path {
+				case "/configuration":
+					if len(payload) != 0 {
+						t.Errorf("configuration payload = %v, want {}", payload)
+					}
+					configCalls.Add(1)
+					if tt.configurationStatus == http.StatusOK {
+						fmt.Fprint(w, tt.configurationBody)
+					} else {
+						http.Error(w, tt.configurationBody, http.StatusBadRequest)
+					}
+				case "/notify":
+					if lookupCalls.Add(1) != 1 || modelCalls.Load() != 1 {
+						t.Error("didOpen arrived out of order")
+					}
+					want := map[string]any{
+						"method": "textDocument/didOpen",
+						"params": map[string]any{"textDocument": map[string]any{
+							"uri": checkoutURI, "languageId": "python", "version": float64(1), "text": checkout,
+						}},
+					}
+					if !reflect.DeepEqual(payload, want) {
+						t.Errorf("notification = %+v, want %+v", payload, want)
+					}
+				case "/request":
+					if lookupCalls.Add(1) != 2 || modelCalls.Load() != 1 {
+						t.Error("definition request arrived out of order")
+					}
+					want := map[string]any{
+						"method": "textDocument/definition",
+						"params": map[string]any{
+							"textDocument": map[string]any{"uri": checkoutURI},
+							"position":     map[string]any{"line": float64(4), "character": float64(11)},
+						},
+					}
+					if !reflect.DeepEqual(payload, want) {
+						t.Errorf("definition request = %+v, want %+v", payload, want)
+					}
+					fmt.Fprintf(w, `{"uri":%q,"range":{"start":{"line":0,"character":4},"end":{"line":0,"character":9}}}`, pricingURI)
+				default:
+					t.Errorf("unexpected transport path %s", r.URL.Path)
+					http.NotFound(w, r)
 				}
 			}))
 			defer transport.Close()
@@ -111,17 +168,28 @@ func TestCLILSP(t *testing.T) {
 					return
 				}
 				if call == 2 {
-					want := map[string]any{"role": "tool", "tool_call_id": "lsp_1", "content": "LSP is not implemented yet"}
+					if lookupCalls.Load() != 2 {
+						t.Error("model follow-up arrived before the definition request completed")
+					}
+					want := map[string]any{"role": "tool", "tool_call_id": "lsp_1", "content": "Defined in pricing.py:1:5"}
 					if len(request.Messages) != 3 || !reflect.DeepEqual(request.Messages[2], want) {
 						t.Errorf("follow-up messages = %+v, want tool result %+v", request.Messages, want)
 					}
+					fmt.Fprint(w, toolResponse("read_1", "Read", `{"file_path":"pricing.py"}`))
+					return
 				}
-				fmt.Fprint(w, chatResponse("done"))
+				if call == 3 {
+					want := map[string]any{"role": "tool", "tool_call_id": "read_1", "content": pricing}
+					if len(request.Messages) != 5 || !reflect.DeepEqual(request.Messages[4], want) {
+						t.Errorf("follow-up messages = %+v, want tool result %+v", request.Messages, want)
+					}
+				}
+				fmt.Fprint(w, chatResponse(tt.wantStdout))
 			}))
 			defer model.Close()
 
 			command := exec.Command(binary, "-p", "Use LSP goToDefinition on checkout.py at line 5, character 12.")
-			command.Dir = t.TempDir()
+			command.Dir = dir
 			command.Env = testCLIEnvironment(model.URL)
 			if tt.configurationStatus != 0 {
 				command.Env = append(command.Env, "CODECRAFTERS_LSP_URL="+transport.URL)

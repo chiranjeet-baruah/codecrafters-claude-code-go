@@ -33,9 +33,9 @@ The agent exposes these tools to the model:
 | `Write` | Write content to a file. |
 | `Bash` | Run a Bash command. |
 | `Skill` | Load instructions from a local skill. |
-| `LSP` | Return a placeholder for a definition lookup when connected to the CodeCrafters LSP transport. |
+| `LSP` | Find a symbol's definition when connected to the CodeCrafters LSP transport. |
 
-When `CODECRAFTERS_LSP_URL` is set, the agent fetches the transport configuration at startup. It then advertises `LSP` with `goToDefinition` and returns `LSP is not implemented yet` when called.
+When `CODECRAFTERS_LSP_URL` is set, the agent fetches the transport configuration at startup. `goToDefinition` takes a file path and a one-based line and UTF-16 character offset. It returns the definition's path relative to the working directory and its one-based position, such as `Defined in pricing.py:1:5`.
 
 ### Local skills
 

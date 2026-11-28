@@ -32,6 +32,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 )
 
@@ -39,6 +40,8 @@ type LSPClient struct {
 	url                 string
 	client              *http.Client
 	ExtensionToLanguage map[string]string `json:"extensionToLanguage"`
+	documentsMu         sync.Mutex
+	openedDocuments     map[string]struct{}
 }
 
 func LSPClientFromEnvironment() (*LSPClient, error) {
@@ -64,6 +67,7 @@ func NewLSPClient() (*LSPClient, error) {
 	if len(lsp.ExtensionToLanguage) == 0 {
 		return nil, errors.New("LSP configuration requires a nonempty extensionToLanguage map")
 	}
+	lsp.openedDocuments = make(map[string]struct{})
 	return lsp, nil
 }
 

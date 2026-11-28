@@ -21,7 +21,7 @@ func (runner ToolRunner) Execute(name, arguments string) string {
 		return executeBashCommand(arguments)
 	case "LSP":
 		if runner.LSP != nil {
-			return "LSP is not implemented yet"
+			return runner.LSP.executeTool(arguments)
 		}
 	}
 	return fmt.Sprintf("error: unknown tool %q", name)
